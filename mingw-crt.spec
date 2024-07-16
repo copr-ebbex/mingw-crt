@@ -8,8 +8,8 @@
 %global bootstrap 0
 
 Name:           mingw-crt
-Version:        11.0.1
-Release:        3%{?dist}
+Version:        12.0.0
+Release:        1%{?dist}
 Summary:        MinGW Windows cross-compiler runtime
 
 License:        LicenseRef-Fedora-Public-Domain AND ZPL-2.1
@@ -37,9 +37,6 @@ Source1:       standard-dlls-mingw32
 Source2:       standard-dlls-mingw64
 # (rpm -ql ucrt64-crt | grep '\.a$' | while read f ; do x86_64-w64-mingw32ucrt-dlltool -I $f 2>/dev/null ; done) | sort | uniq | tr A-Z a-z > standard-dlls-ucrt64
 Source3:       standard-dlls-ucrt64
-
-# Fix build failure with gcc11
-Patch0:         mingw-crt_gcc11.patch
 
 BuildArch:      noarch
 
@@ -140,6 +137,9 @@ rm -rf %{buildroot}%{ucrt64_includedir}/*.c
 
 
 %changelog
+* Tue Jul 16 2024 Sandro Mani <manisandro@gmail.com> - 12.0.0-1
+- Update to 12.0.0
+
 * Thu Jan 25 2024 Fedora Release Engineering <releng@fedoraproject.org>
 - Rebuilt for https://fedoraproject.org/wiki/Fedora_40_Mass_Rebuild
 
