@@ -9,7 +9,7 @@
 
 Name:           mingw-crt
 Version:        12.0.0
-Release:        2%{?dist}
+Release:        3%{?dist}
 Summary:        MinGW Windows cross-compiler runtime
 
 License:        LicenseRef-Fedora-Public-Domain AND ZPL-2.1
@@ -37,6 +37,10 @@ Source1:       standard-dlls-mingw32
 Source2:       standard-dlls-mingw64
 # (rpm -ql ucrt64-crt | grep '\.a$' | while read f ; do x86_64-w64-mingw32ucrt-dlltool -I $f 2>/dev/null ; done) | sort | uniq | tr A-Z a-z > standard-dlls-ucrt64
 Source3:       standard-dlls-ucrt64
+
+# Patch has been proposed upstream:
+# https://sourceforge.net/p/mingw-w64/mailman/message/58799229/
+Patch0001:      0001-crt-Add-bcryptprimitives.def.patch
 
 BuildArch:      noarch
 
@@ -137,6 +141,10 @@ rm -rf %{buildroot}%{ucrt64_includedir}/*.c
 
 
 %changelog
+* Thu Jul 25 2024 Marc-André Lureau <marcandre.lureau@redhat.com>
+- Add libbcryptprimitives.dll
+  Related: https://bugzilla.redhat.com/show_bug.cgi?id=2299374
+
 * Thu Jul 18 2024 Fedora Release Engineering <releng@fedoraproject.org>
 - Rebuilt for https://fedoraproject.org/wiki/Fedora_41_Mass_Rebuild
 
