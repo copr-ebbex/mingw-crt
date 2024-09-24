@@ -9,7 +9,7 @@
 
 Name:           mingw-crt
 Version:        12.0.0
-Release:        3%{?dist}
+Release:        4%{?dist}
 Summary:        MinGW Windows cross-compiler runtime
 
 License:        LicenseRef-Fedora-Public-Domain AND ZPL-2.1
@@ -108,8 +108,9 @@ pushd mingw-w64-crt
     # Filter out -fstack-protector and -lssp from LDFLAGS as libssp is not yet potentially built with the bootstrap gcc
     MINGW32_LDFLAGS="`echo %{mingw32_ldflags} | sed 's|-fstack-protector||' | sed 's|-lssp||'`"
     MINGW64_LDFLAGS="`echo %{mingw64_ldflags} | sed 's|-fstack-protector||' | sed 's|-lssp||'`"
-    MINGW64_CONFIGURE_ARGS="--disable-lib32"
     UCRT64_LDFLAGS="`echo %{ucrt64_ldflags} | sed 's|-fstack-protector||' | sed 's|-lssp||'`"
+    MINGW32_CONFIGURE_ARGS="--with-default-msvcrt=msvcrt"
+    MINGW64_CONFIGURE_ARGS="--disable-lib32 --with-default-msvcrt=msvcrt"
     UCRT64_CONFIGURE_ARGS="--disable-lib32 --with-default-msvcrt=ucrt"
     %mingw_configure
     %mingw_make_build
@@ -141,11 +142,14 @@ rm -rf %{buildroot}%{ucrt64_includedir}/*.c
 
 
 %changelog
-* Thu Jul 25 2024 Marc-André Lureau <marcandre.lureau@redhat.com>
+* Tue Sep 24 2024 Sandro Mani <manisandro@gmail.com> - 12.0.0-4
+- Pass --with-default-msvcrt=msvcrt when building mingw32/64 crt
+
+* Thu Jul 25 2024 Marc-André Lureau <marcandre.lureau@redhat.com> - 12.0.0-3
 - Add libbcryptprimitives.dll
   Related: https://bugzilla.redhat.com/show_bug.cgi?id=2299374
 
-* Thu Jul 18 2024 Fedora Release Engineering <releng@fedoraproject.org>
+* Thu Jul 18 2024 Fedora Release Engineering <releng@fedoraproject.org> - 12.0.0.2
 - Rebuilt for https://fedoraproject.org/wiki/Fedora_41_Mass_Rebuild
 
 * Tue Jul 16 2024 Sandro Mani <manisandro@gmail.com> - 12.0.0-1
