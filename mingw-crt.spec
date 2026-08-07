@@ -1,6 +1,12 @@
 %global mingw_build_ucrt64 1
+%global mingw_build_ucrtarm64 1
 
 %{?mingw_package_header}
+
+# NB. enabling ucrtarm64 makes %%mingw_package_header nil the rpm BRP strip
+# passes package-wide (binutils strip corrupts AArch64 PE archives).  The
+# mingw32/mingw64/ucrt64 output is unchanged - verified byte-identical - and
+# %%check guards the ucrtarm64 side.
 
 # Steps:
 # - Perform (scratch) build with bootstrap=1
@@ -9,7 +15,7 @@
 
 Name:           mingw-crt
 Version:        14.0.0
-Release:        3.1%{?dist}
+Release:        3.2%{?dist}
 Summary:        MinGW Windows cross-compiler runtime
 
 License:        LicenseRef-Fedora-Public-Domain AND ZPL-2.1
@@ -37,6 +43,11 @@ Source1:       standard-dlls-mingw32
 Source2:       standard-dlls-mingw64
 # (rpm -ql ucrt64-crt | grep '\.a$' | while read f ; do x86_64-w64-mingw32ucrt-dlltool -I $f 2>/dev/null ; done) | sort | uniq | tr A-Z a-z > standard-dlls-ucrt64
 Source3:       standard-dlls-ucrt64
+# NB. not dlltool -I as above: llvm-dlltool only identifies short import
+# libraries, and these are the long format.  llvm-dlltool names each member
+# after the DLL it imports from, so ar t is enough:
+# (rpm -ql ucrtarm64-crt | grep '\.a$' | while read f ; do ar t $f 2>/dev/null ; done) | grep -i '\.dll$' | tr A-Z a-z | sort -u > standard-dlls-ucrtarm64
+Source4:       standard-dlls-ucrtarm64
 
 BuildArch:      noarch
 
@@ -56,6 +67,11 @@ BuildRequires:  ucrt64-filesystem >= 133
 BuildRequires:  ucrt64-binutils
 BuildRequires:  ucrt64-headers
 BuildRequires:  ucrt64-gcc
+
+# No binutils or gcc for this target: it is clang, lld and the llvm-* tools.
+BuildRequires:  ucrtarm64-filesystem >= 152
+BuildRequires:  ucrtarm64-headers
+BuildRequires:  ucrtarm64-clang
 
 %description
 MinGW Windows cross-compiler runtime, base libraries.
@@ -88,6 +104,16 @@ Provides:       ucrt64(mscoree.dll)
 %description -n ucrt64-crt
 MinGW Windows cross-compiler runtime, base libraries for the win64 target.
 
+%package -n ucrtarm64-crt
+Summary:        MinGW Windows cross-compiler runtime for the Windows on ARM64 target
+Requires:       ucrtarm64-filesystem >= 152
+Provides:       %(sed "s/\(.*\)/ucrtarm64(\1) /g" %{SOURCE4} | tr "\n" " ")
+Provides:       ucrtarm64(mscoree.dll)
+
+%description -n ucrtarm64-crt
+MinGW Windows cross-compiler runtime, base libraries for the Windows on ARM64
+target.
+
 
 %prep
 %autosetup -p1 -n mingw-w64-v%{version}
@@ -102,6 +128,11 @@ pushd mingw-w64-crt
     MINGW32_CONFIGURE_ARGS="--with-default-msvcrt=msvcrt"
     MINGW64_CONFIGURE_ARGS="--disable-lib32 --with-default-msvcrt=msvcrt"
     UCRT64_CONFIGURE_ARGS="--disable-lib32 --with-default-msvcrt=ucrt"
+    # Be explicit about the library variants: configure decides them by
+    # compiling a test with -m32/-m64 and checking sizeof(void*), which clang
+    # accepts for an aarch64 target, so Win32 and Win64 both false-positive.
+    # Windows on ARM64 is UCRT only.
+    UCRTARM64_CONFIGURE_ARGS="--disable-lib32 --disable-lib64 --disable-libarm32 --enable-libarm64 --with-default-msvcrt=ucrt"
     %mingw_configure
     %mingw_make_build
 popd
@@ -116,6 +147,66 @@ popd
 rm -rf %{buildroot}%{mingw32_includedir}/*.c
 rm -rf %{buildroot}%{mingw64_includedir}/*.c
 rm -rf %{buildroot}%{ucrt64_includedir}/*.c
+rm -rf %{buildroot}%{ucrtarm64_includedir}/*.c
+
+%if 0%{?mingw_build_ucrtarm64} == 1
+# clang's MinGW driver adds -lssp -lssp_nonshared to any link with
+# -fstack-protector.  mingw-w64 keeps __stack_chk_fail and __stack_chk_guard
+# in libmingwex rather than in a libssp, and unlike the GCC targets there is
+# no gcc here to supply one, so give the driver empty archives to find.
+%{ucrtarm64_ar} rcs %{buildroot}%{ucrtarm64_libdir}/libssp.a
+%{ucrtarm64_ar} rcs %{buildroot}%{ucrtarm64_libdir}/libssp_nonshared.a
+%endif
+
+
+%check
+%if 0%{?mingw_build_ucrtarm64} == 1
+# The ar symbol index must survive the BRP passes; %%check runs after them.
+# 213c617263683e0a2f20 is "!<arch>\n/ ": the ar magic immediately followed by
+# the "/" member, which is the symbol index.  A stripped-and-rewritten archive
+# starts with a plain member name there instead.
+for f in libmingw32.a:__setargv \
+         libmingwex.a:__mingw_vfprintf \
+         libkernel32.a:CreateFileA \
+         libmsvcrt.a:memcpy ; do
+    # No %% parameter expansion in %%check: rpm halves it and the shell sees a
+    # different operator.
+    a=$(echo "$f" | cut -d: -f1)
+    sym=$(echo "$f" | cut -d: -f2)
+    p=%{buildroot}%{ucrtarm64_libdir}/$a
+
+    magic=$(od -An -tx1 -N10 "$p" | tr -d ' \n')
+    echo "$a: magic $magic"
+    if [ "$magic" != "213c617263683e0a2f20" ]; then
+        echo "ERROR: $a does not start with an ar symbol index member" >&2
+        exit 1
+    fi
+
+    n=$(%{ucrtarm64_nm} --print-armap "$p" | grep -c ' in ' || true)
+    echo "$a: $n entries in the archive symbol index"
+    if [ "$n" -lt 1 ]; then
+        echo "ERROR: $a has no archive symbol index" >&2
+        exit 1
+    fi
+
+    if ! %{ucrtarm64_nm} --print-armap "$p" | grep -q "^$sym in "; then
+        echo "ERROR: $a: the archive symbol index does not resolve $sym" >&2
+        exit 1
+    fi
+    echo "$a: symbol index resolves $sym"
+done
+
+# And the members really are Windows on ARM64 objects, not host or x86 ones.
+for a in libmingw32.a libmingwex.a ; do
+    p=%{buildroot}%{ucrtarm64_libdir}/$a
+    if ! %{ucrtarm64_objdump} -f "$p" | grep -qi 'file format coff-arm64'; then
+        echo "ERROR: $a does not contain coff-arm64 members" >&2
+        %{ucrtarm64_objdump} -f "$p" | head -20 >&2
+        exit 1
+    fi
+    echo "$a: members are coff-arm64"
+done
+%endif
 
 
 %files -n mingw32-crt
@@ -130,8 +221,21 @@ rm -rf %{buildroot}%{ucrt64_includedir}/*.c
 %license COPYING DISCLAIMER DISCLAIMER.PD
 %{ucrt64_libdir}/*
 
+%files -n ucrtarm64-crt
+%license COPYING DISCLAIMER DISCLAIMER.PD
+%{ucrtarm64_libdir}/*
+
 
 %changelog
+* Thu Aug 06 2026 Erik Berg <fedora@slipsprogrammor.no> - 14.0.0-3.2
+- Add ucrtarm64-crt for the Windows on ARM64 target
+- Disable the x86 library variants explicitly for it: configure probes them by
+  compiling with -m32/-m64 and checking sizeof(void*), which clang accepts for
+  an aarch64 target, so both false-positive
+- Ship empty libssp.a and libssp_nonshared.a for that target, which clang's
+  driver requires for -fstack-protector
+- Check in %%check that the archive symbol index survives the BRP passes
+
 * Thu Aug 06 2026 Erik Berg <fedora@slipsprogrammor.no> - 14.0.0-3.1
 - Drop the vacuous bootstrap conditional around the standard-dll Provides.
   "%%if 0%%{?bootstrap:1}" tests whether the macro is defined, and line 8
