@@ -9,7 +9,7 @@
 
 Name:           mingw-crt
 Version:        14.0.0
-Release:        3%{?dist}
+Release:        3.1%{?dist}
 Summary:        MinGW Windows cross-compiler runtime
 
 License:        LicenseRef-Fedora-Public-Domain AND ZPL-2.1
@@ -64,10 +64,8 @@ MinGW Windows cross-compiler runtime, base libraries.
 %package -n mingw32-crt
 Summary:        MinGW Windows cross-compiler runtime for the win32 target
 Requires:       mingw32-filesystem >= 133
-%if 0%{?bootstrap:1}
 Provides:       %(sed "s/\(.*\)/mingw32(\1) /g" %{SOURCE1} | tr "\n" " ")
 Provides:       mingw32(mscoree.dll)
-%endif
 
 %description -n mingw32-crt
 MinGW Windows cross-compiler runtime, base libraries for the win32 target.
@@ -75,10 +73,8 @@ MinGW Windows cross-compiler runtime, base libraries for the win32 target.
 %package -n mingw64-crt
 Summary:        MinGW Windows cross-compiler runtime for the win64 target
 Requires:       mingw64-filesystem >= 133
-%if 0%{?bootstrap:1}
 Provides:       %(sed "s/\(.*\)/mingw64(\1) /g" %{SOURCE2} | tr "\n" " ")
 Provides:       mingw64(mscoree.dll)
-%endif
 
 %description -n mingw64-crt
 MinGW Windows cross-compiler runtime, base libraries for the win64 target.
@@ -86,10 +82,8 @@ MinGW Windows cross-compiler runtime, base libraries for the win64 target.
 %package -n ucrt64-crt
 Summary:        MinGW Windows cross-compiler runtime for the win64 target
 Requires:       ucrt64-filesystem >= 133
-%if 0%{?bootstrap:1}
 Provides:       %(sed "s/\(.*\)/ucrt64(\1) /g" %{SOURCE3} | tr "\n" " ")
 Provides:       ucrt64(mscoree.dll)
-%endif
 
 %description -n ucrt64-crt
 MinGW Windows cross-compiler runtime, base libraries for the win64 target.
@@ -138,6 +132,12 @@ rm -rf %{buildroot}%{ucrt64_includedir}/*.c
 
 
 %changelog
+* Thu Aug 06 2026 Erik Berg <fedora@slipsprogrammor.no> - 14.0.0-3.1
+- Drop the vacuous bootstrap conditional around the standard-dll Provides.
+  "%%if 0%%{?bootstrap:1}" tests whether the macro is defined, and line 8
+  always defines it, so the guard was permanently true; the Provides are
+  load-bearing for every dependent package and must be unconditional
+
 * Thu Jul 16 2026 Fedora Release Engineering <releng@fedoraproject.org>
 - Rebuilt for https://fedoraproject.org/wiki/Fedora_45_Mass_Rebuild
 
